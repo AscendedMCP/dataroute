@@ -1,6 +1,7 @@
 # dataroute
 Scrum Team 3 Product Storage for scripts and stuff idk
 
+
 # create customer table
 CREATE OR REPLACE TABLE customer (
     cust_id char(9) PRIMARY KEY,
