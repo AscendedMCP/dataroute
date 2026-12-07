@@ -141,6 +141,26 @@ class ScreenshotRuleReferenceTests(unittest.TestCase):
             "CONTRACT_START_DATE": " ",
         }))
 
+    def test_rejects_invalid_freight_status_and_revenue(self):
+        cases = [
+            ({"CUSTOMER_ID": "C7", "PRIMARY_FREIGHT_TYPE": "Express"},
+             "PRIMARY_FREIGHT_TYPE is outside the allowed list"),
+            ({"CUSTOMER_ID": "C8", "ACCOUNT_STATUS": "Pending"},
+             "ACCOUNT_STATUS must be Inactive or Active"),
+            ({"CUSTOMER_ID": "C9", "ANNUAL_REVENUE_POTENTIAL": "12.5"},
+             "ANNUAL_REVENUE_POTENTIAL must be a whole number"),
+        ]
+        for row, expected in cases:
+            with self.subTest(expected=expected):
+                self.assertEqual(rejection_reason(row), expected)
+
+    def test_accepts_nine_character_id_and_38_digit_integer(self):
+        self.assertIsNone(rejection_reason({
+            "CUSTOMER_ID": "123456789",
+            "CREDIT_TERMS_DAYS": "9" * 38,
+            "ANNUAL_REVENUE_POTENTIAL": "0" * 38,
+        }))
+
 
 if __name__ == "__main__":
     unittest.main()
