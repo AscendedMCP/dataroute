@@ -1,6 +1,10 @@
 # dataroute
 Scrum Team 3 Product Storage for scripts and stuff idk
 
+## Snowflake backups
+
+The scheduled database snapshot exporter is described in [pipelines/SNOWFLAKE_BACKUP.md](pipelines/SNOWFLAKE_BACKUP.md). It backs up the `DB_C1_G3` database to versioned files in this repository after GitHub Actions secrets are configured.
+
 
 # create customer table
 CREATE OR REPLACE TABLE customer (
