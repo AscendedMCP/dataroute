@@ -1,0 +1,1155 @@
+{
+  "CUSTOMER": {
+    "columns": [
+      {
+        "name": "CUSTOMER_ID",
+        "type": "VARCHAR",
+        "nullable": false,
+        "length": 9,
+        "normalize": true
+      },
+      {
+        "name": "CUSTOMER_NAME",
+        "type": "VARCHAR",
+        "nullable": true,
+        "length": 16777216
+      },
+      {
+        "name": "CUSTOMER_TYPE",
+        "type": "VARCHAR",
+        "nullable": true,
+        "length": 16777216,
+        "normalize": true
+      },
+      {
+        "name": "CREDIT_TERMS_DAYS",
+        "type": "NUMBER",
+        "nullable": true,
+        "precision": 38,
+        "scale": 0
+      },
+      {
+        "name": "PRIMARY_FREIGHT_TYPE",
+        "type": "VARCHAR",
+        "nullable": true,
+        "length": 16777216,
+        "normalize": true
+      },
+      {
+        "name": "ACCOUNT_STATUS",
+        "type": "VARCHAR",
+        "nullable": true,
+        "length": 16777216,
+        "normalize": true
+      },
+      {
+        "name": "CONTRACT_START_DATE",
+        "type": "DATE",
+        "nullable": true
+      },
+      {
+        "name": "ANNUAL_REVENUE_POTENTIAL",
+        "type": "NUMBER",
+        "nullable": true,
+        "precision": 38,
+        "scale": 0
+      }
+    ],
+    "checks": [
+      {
+        "column": "CUSTOMER_TYPE",
+        "kind": "enum",
+        "values": [
+          "Dedicated",
+          "Contract",
+          "Spot"
+        ]
+      },
+      {
+        "column": "PRIMARY_FREIGHT_TYPE",
+        "kind": "enum",
+        "values": [
+          "General",
+          "Retail",
+          "Consumer Goods",
+          "Food/Beverage",
+          "Electronics",
+          "Automotive"
+        ]
+      },
+      {
+        "column": "ACCOUNT_STATUS",
+        "kind": "enum",
+        "values": [
+          "Inactive",
+          "Active"
+        ]
+      }
+    ],
+    "primary_key": [
+      "CUSTOMER_ID"
+    ]
+  },
+  "DELIVERY_EVENTS": {
+    "columns": [
+      {
+        "name": "EVENT_ID",
+        "type": "VARCHAR",
+        "nullable": false,
+        "length": 20,
+        "normalize": true
+      },
+      {
+        "name": "LOAD_ID",
+        "type": "VARCHAR",
+        "nullable": false,
+        "length": 16777216
+      },
+      {
+        "name": "TRIP_ID",
+        "type": "VARCHAR",
+        "nullable": false,
+        "length": 16777216
+      },
+      {
+        "name": "EVENT_TYPE",
+        "type": "VARCHAR",
+        "nullable": false,
+        "length": 20,
+        "normalize": true
+      },
+      {
+        "name": "FACILITY_ID",
+        "type": "VARCHAR",
+        "nullable": false,
+        "length": 16777216
+      },
+      {
+        "name": "SCHEDULED_DATETIME",
+        "type": "TIMESTAMP_NTZ",
+        "nullable": true,
+        "scale": 9
+      },
+      {
+        "name": "ACTUAL_DATETIME",
+        "type": "TIMESTAMP_NTZ",
+        "nullable": true,
+        "scale": 9
+      },
+      {
+        "name": "DETENTION_MINUTES",
+        "type": "NUMBER",
+        "nullable": true,
+        "precision": 38,
+        "scale": 0
+      },
+      {
+        "name": "ON_TIME_FLAG",
+        "type": "BOOLEAN",
+        "nullable": true
+      },
+      {
+        "name": "LOCATION_CITY",
+        "type": "VARCHAR",
+        "nullable": true,
+        "length": 100
+      },
+      {
+        "name": "LOCATION_STATE",
+        "type": "VARCHAR",
+        "nullable": true,
+        "length": 10
+      }
+    ],
+    "checks": [
+      {
+        "column": "EVENT_TYPE",
+        "kind": "enum",
+        "values": [
+          "Pickup",
+          "Delivery"
+        ]
+      },
+      {
+        "column": "DETENTION_MINUTES",
+        "kind": "range",
+        "min": "0",
+        "max": null
+      }
+    ],
+    "primary_key": [
+      "EVENT_ID"
+    ]
+  },
+  "DRIVERS": {
+    "columns": [
+      {
+        "name": "DRIVER_ID",
+        "type": "VARCHAR",
+        "nullable": true,
+        "length": 16777216
+      },
+      {
+        "name": "FIRST_NAME",
+        "type": "VARCHAR",
+        "nullable": true,
+        "length": 16777216
+      },
+      {
+        "name": "LAST_NAME",
+        "type": "VARCHAR",
+        "nullable": true,
+        "length": 16777216
+      },
+      {
+        "name": "HIRE_DATE",
+        "type": "DATE",
+        "nullable": true
+      },
+      {
+        "name": "TERMINATION_DATE",
+        "type": "DATE",
+        "nullable": true
+      },
+      {
+        "name": "LICENSE_NUMBER",
+        "type": "VARCHAR",
+        "nullable": true,
+        "length": 16777216
+      },
+      {
+        "name": "LICENSE_STATE",
+        "type": "VARCHAR",
+        "nullable": true,
+        "length": 16777216
+      },
+      {
+        "name": "DATE_OF_BIRTH",
+        "type": "DATE",
+        "nullable": true
+      },
+      {
+        "name": "HOME_TERMINAL",
+        "type": "VARCHAR",
+        "nullable": true,
+        "length": 16777216
+      },
+      {
+        "name": "EMPLOYMENT_STATUS",
+        "type": "VARCHAR",
+        "nullable": true,
+        "length": 16777216
+      },
+      {
+        "name": "CDL_CLASS",
+        "type": "VARCHAR",
+        "nullable": true,
+        "length": 16777216
+      },
+      {
+        "name": "YEARS_EXPERIENCE",
+        "type": "NUMBER",
+        "nullable": true,
+        "precision": 38,
+        "scale": 0
+      }
+    ],
+    "checks": [],
+    "primary_key": []
+  },
+  "DRIVERS_MONTHLY_METRICS": {
+    "columns": [
+      {
+        "name": "DRIVER_ID",
+        "type": "VARCHAR",
+        "nullable": false,
+        "length": 8,
+        "normalize": true
+      },
+      {
+        "name": "MONTH",
+        "type": "DATE",
+        "nullable": true
+      },
+      {
+        "name": "TRIPS_COMPLETED",
+        "type": "NUMBER",
+        "nullable": true,
+        "precision": 38,
+        "scale": 0
+      },
+      {
+        "name": "TOTAL_MILES",
+        "type": "NUMBER",
+        "nullable": true,
+        "precision": 38,
+        "scale": 0
+      },
+      {
+        "name": "TOTAL_REVENUE",
+        "type": "NUMBER",
+        "nullable": true,
+        "precision": 38,
+        "scale": 0
+      },
+      {
+        "name": "AVERAGE_MPG",
+        "type": "NUMBER",
+        "nullable": true,
+        "precision": 38,
+        "scale": 0
+      },
+      {
+        "name": "TOTAL_FUEL_GALLONS",
+        "type": "NUMBER",
+        "nullable": true,
+        "precision": 38,
+        "scale": 0
+      },
+      {
+        "name": "ON_TIME_DELIVERY_RATE",
+        "type": "NUMBER",
+        "nullable": true,
+        "precision": 38,
+        "scale": 0
+      },
+      {
+        "name": "AVERAGE_IDLE_HOURS",
+        "type": "NUMBER",
+        "nullable": true,
+        "precision": 38,
+        "scale": 0
+      }
+    ],
+    "checks": [
+      {
+        "column": "ON_TIME_DELIVERY_RATE",
+        "kind": "range",
+        "min": "0.0",
+        "max": "1.0"
+      }
+    ],
+    "primary_key": [
+      "DRIVER_ID"
+    ]
+  },
+  "FACILITIES": {
+    "columns": [
+      {
+        "name": "FACILITY_ID",
+        "type": "VARCHAR",
+        "nullable": false,
+        "length": 8,
+        "normalize": true
+      },
+      {
+        "name": "FACILITY_NAME",
+        "type": "VARCHAR",
+        "nullable": true,
+        "length": 16777216
+      },
+      {
+        "name": "FACILITY_TYPE",
+        "type": "VARCHAR",
+        "nullable": true,
+        "length": 16777216,
+        "normalize": true
+      },
+      {
+        "name": "CITY",
+        "type": "VARCHAR",
+        "nullable": true,
+        "length": 16777216
+      },
+      {
+        "name": "STATE",
+        "type": "VARCHAR",
+        "nullable": true,
+        "length": 2
+      },
+      {
+        "name": "LATITUDE",
+        "type": "NUMBER",
+        "nullable": true,
+        "precision": 38,
+        "scale": 0
+      },
+      {
+        "name": "LONGITUDE",
+        "type": "NUMBER",
+        "nullable": true,
+        "precision": 38,
+        "scale": 0
+      },
+      {
+        "name": "DOCK_DOORS",
+        "type": "NUMBER",
+        "nullable": true,
+        "precision": 38,
+        "scale": 0
+      },
+      {
+        "name": "OPERATING_HOURS",
+        "type": "VARCHAR",
+        "nullable": true,
+        "length": 16777216,
+        "normalize": true
+      }
+    ],
+    "checks": [
+      {
+        "column": "FACILITY_TYPE",
+        "kind": "enum",
+        "values": [
+          "Cross-Dock",
+          "Distribution Center",
+          "Terminal",
+          "Warehouse"
+        ]
+      },
+      {
+        "column": "OPERATING_HOURS",
+        "kind": "enum",
+        "values": [
+          "24/7",
+          "6AM-10PM",
+          "7AM-7PM",
+          "8AM-5PM"
+        ]
+      }
+    ],
+    "primary_key": [
+      "FACILITY_ID"
+    ]
+  },
+  "FUEL_PURCHASES": {
+    "columns": [
+      {
+        "name": "FUEL_PURCHASE_ID",
+        "type": "VARCHAR",
+        "nullable": true,
+        "length": 16777216
+      },
+      {
+        "name": "TRIP_ID",
+        "type": "VARCHAR",
+        "nullable": true,
+        "length": 16777216
+      },
+      {
+        "name": "TRUCK_ID",
+        "type": "VARCHAR",
+        "nullable": true,
+        "length": 16777216
+      },
+      {
+        "name": "DRIVER_ID",
+        "type": "VARCHAR",
+        "nullable": true,
+        "length": 16777216
+      },
+      {
+        "name": "PURCHASE_DATE",
+        "type": "TIMESTAMP_NTZ",
+        "nullable": true,
+        "scale": 9
+      },
+      {
+        "name": "LOCATION_CITY",
+        "type": "VARCHAR",
+        "nullable": true,
+        "length": 16777216
+      },
+      {
+        "name": "LOCATION_STATE",
+        "type": "VARCHAR",
+        "nullable": true,
+        "length": 16777216
+      },
+      {
+        "name": "GALLONS",
+        "type": "NUMBER",
+        "nullable": true,
+        "precision": 38,
+        "scale": 1
+      },
+      {
+        "name": "PRICE_PER_GALLON",
+        "type": "NUMBER",
+        "nullable": true,
+        "precision": 38,
+        "scale": 3
+      },
+      {
+        "name": "TOTAL_COST",
+        "type": "NUMBER",
+        "nullable": true,
+        "precision": 38,
+        "scale": 2
+      },
+      {
+        "name": "FUEL_CARD_NUMBER",
+        "type": "VARCHAR",
+        "nullable": true,
+        "length": 16777216
+      }
+    ],
+    "checks": [],
+    "primary_key": []
+  },
+  "LOADS": {
+    "columns": [
+      {
+        "name": "LOAD_ID",
+        "type": "VARCHAR",
+        "nullable": true,
+        "length": 16777216
+      },
+      {
+        "name": "CUSTOMER_ID",
+        "type": "VARCHAR",
+        "nullable": true,
+        "length": 16777216
+      },
+      {
+        "name": "ROUTE_ID",
+        "type": "VARCHAR",
+        "nullable": true,
+        "length": 16777216
+      },
+      {
+        "name": "LOAD_DATE",
+        "type": "DATE",
+        "nullable": true
+      },
+      {
+        "name": "LOAD_TYPE",
+        "type": "VARCHAR",
+        "nullable": true,
+        "length": 16777216
+      },
+      {
+        "name": "WEIGHT_LBS",
+        "type": "NUMBER",
+        "nullable": true,
+        "precision": 38,
+        "scale": 0
+      },
+      {
+        "name": "PIECES",
+        "type": "NUMBER",
+        "nullable": true,
+        "precision": 38,
+        "scale": 0
+      },
+      {
+        "name": "REVENUE",
+        "type": "NUMBER",
+        "nullable": true,
+        "precision": 12,
+        "scale": 2
+      },
+      {
+        "name": "FUEL_SURCHARGE",
+        "type": "NUMBER",
+        "nullable": true,
+        "precision": 12,
+        "scale": 2
+      },
+      {
+        "name": "ACCESSORIAL_CHARGES",
+        "type": "NUMBER",
+        "nullable": true,
+        "precision": 38,
+        "scale": 0
+      },
+      {
+        "name": "LOAD_STATUS",
+        "type": "VARCHAR",
+        "nullable": true,
+        "length": 16777216
+      },
+      {
+        "name": "BOOKING_TYPE",
+        "type": "VARCHAR",
+        "nullable": true,
+        "length": 16777216
+      }
+    ],
+    "checks": [],
+    "primary_key": []
+  },
+  "MAINTENANCE_RECORDS": {
+    "columns": [
+      {
+        "name": "MAINTENANCE_ID",
+        "type": "VARCHAR",
+        "nullable": true,
+        "length": 16777216
+      },
+      {
+        "name": "TRUCK_ID",
+        "type": "VARCHAR",
+        "nullable": true,
+        "length": 16777216
+      },
+      {
+        "name": "MAINTENANCE_DATE",
+        "type": "DATE",
+        "nullable": true
+      },
+      {
+        "name": "MAINTENANCE_TYPE",
+        "type": "VARCHAR",
+        "nullable": true,
+        "length": 16777216
+      },
+      {
+        "name": "ODOMETER_READING",
+        "type": "NUMBER",
+        "nullable": true,
+        "precision": 38,
+        "scale": 0
+      },
+      {
+        "name": "LABOR_HOURS",
+        "type": "NUMBER",
+        "nullable": true,
+        "precision": 38,
+        "scale": 1
+      },
+      {
+        "name": "LABOR_COST",
+        "type": "NUMBER",
+        "nullable": true,
+        "precision": 38,
+        "scale": 2
+      },
+      {
+        "name": "PARTS_COST",
+        "type": "NUMBER",
+        "nullable": true,
+        "precision": 38,
+        "scale": 2
+      },
+      {
+        "name": "TOTAL_COST",
+        "type": "NUMBER",
+        "nullable": true,
+        "precision": 38,
+        "scale": 2
+      },
+      {
+        "name": "FACILITY_LOCATION",
+        "type": "VARCHAR",
+        "nullable": true,
+        "length": 16777216
+      },
+      {
+        "name": "DOWNTIME_HOURS",
+        "type": "NUMBER",
+        "nullable": true,
+        "precision": 38,
+        "scale": 1
+      },
+      {
+        "name": "SERVICE_DESCRIPTION",
+        "type": "VARCHAR",
+        "nullable": true,
+        "length": 16777216
+      }
+    ],
+    "checks": [],
+    "primary_key": []
+  },
+  "ROUTES": {
+    "columns": [
+      {
+        "name": "ROUTE_ID",
+        "type": "VARCHAR",
+        "nullable": true,
+        "length": 16777216
+      },
+      {
+        "name": "ORIGIN_CITY",
+        "type": "VARCHAR",
+        "nullable": true,
+        "length": 16777216
+      },
+      {
+        "name": "ORIGIN_STATE",
+        "type": "VARCHAR",
+        "nullable": true,
+        "length": 16777216
+      },
+      {
+        "name": "DESTINATION_CITY",
+        "type": "VARCHAR",
+        "nullable": true,
+        "length": 16777216
+      },
+      {
+        "name": "DESTINATION_STATE",
+        "type": "VARCHAR",
+        "nullable": true,
+        "length": 16777216
+      },
+      {
+        "name": "TYPICAL_DISTANCE_MILES",
+        "type": "NUMBER",
+        "nullable": true,
+        "precision": 38,
+        "scale": 0
+      },
+      {
+        "name": "BASE_RATE_PER_MILE",
+        "type": "NUMBER",
+        "nullable": true,
+        "precision": 10,
+        "scale": 2
+      },
+      {
+        "name": "FUEL_SURCHARGE_RATE",
+        "type": "NUMBER",
+        "nullable": true,
+        "precision": 5,
+        "scale": 2
+      },
+      {
+        "name": "TYPICAL_TRANSIT_DAYS",
+        "type": "NUMBER",
+        "nullable": true,
+        "precision": 38,
+        "scale": 0
+      }
+    ],
+    "checks": [],
+    "primary_key": []
+  },
+  "SAFETY_INCIDENTS": {
+    "columns": [
+      {
+        "name": "INCIDENT_ID",
+        "type": "VARCHAR",
+        "nullable": true,
+        "length": 16777216
+      },
+      {
+        "name": "TRIP_ID",
+        "type": "VARCHAR",
+        "nullable": true,
+        "length": 16777216
+      },
+      {
+        "name": "TRUCK_ID",
+        "type": "VARCHAR",
+        "nullable": true,
+        "length": 16777216
+      },
+      {
+        "name": "DRIVER_ID",
+        "type": "VARCHAR",
+        "nullable": true,
+        "length": 16777216
+      },
+      {
+        "name": "INCIDENT_DATE",
+        "type": "TIMESTAMP_NTZ",
+        "nullable": true,
+        "scale": 9
+      },
+      {
+        "name": "INCIDENT_TYPE",
+        "type": "VARCHAR",
+        "nullable": true,
+        "length": 16777216
+      },
+      {
+        "name": "LOCATION_CITY",
+        "type": "VARCHAR",
+        "nullable": true,
+        "length": 16777216
+      },
+      {
+        "name": "LOCATION_STATE",
+        "type": "VARCHAR",
+        "nullable": true,
+        "length": 16777216
+      },
+      {
+        "name": "AT_FAULT_FLAG",
+        "type": "BOOLEAN",
+        "nullable": true
+      },
+      {
+        "name": "INJURY_FLAG",
+        "type": "BOOLEAN",
+        "nullable": true
+      },
+      {
+        "name": "VEHICLE_DAMAGE_COST",
+        "type": "NUMBER",
+        "nullable": true,
+        "precision": 38,
+        "scale": 2
+      },
+      {
+        "name": "CARGO_DAMAGE_COST",
+        "type": "NUMBER",
+        "nullable": true,
+        "precision": 38,
+        "scale": 2
+      },
+      {
+        "name": "CLAIM_AMOUNT",
+        "type": "NUMBER",
+        "nullable": true,
+        "precision": 38,
+        "scale": 2
+      },
+      {
+        "name": "PREVENTABLE_FLAG",
+        "type": "BOOLEAN",
+        "nullable": true
+      },
+      {
+        "name": "DESCRIPTION",
+        "type": "VARCHAR",
+        "nullable": true,
+        "length": 16777216
+      }
+    ],
+    "checks": [],
+    "primary_key": []
+  },
+  "TRAILERS": {
+    "columns": [
+      {
+        "name": "TRAILER_ID",
+        "type": "VARCHAR",
+        "nullable": false,
+        "length": 8,
+        "normalize": true
+      },
+      {
+        "name": "TRAILER_NUMBER",
+        "type": "NUMBER",
+        "nullable": true,
+        "precision": 38,
+        "scale": 0
+      },
+      {
+        "name": "TRAILER_TYPE",
+        "type": "VARCHAR",
+        "nullable": true,
+        "length": 16777216,
+        "normalize": true
+      },
+      {
+        "name": "LENGTH_FEET",
+        "type": "NUMBER",
+        "nullable": true,
+        "precision": 38,
+        "scale": 0
+      },
+      {
+        "name": "MODEL_YEAR",
+        "type": "NUMBER",
+        "nullable": true,
+        "precision": 38,
+        "scale": 0
+      },
+      {
+        "name": "VIN",
+        "type": "VARCHAR",
+        "nullable": true,
+        "length": 18
+      },
+      {
+        "name": "ACQUISITION_DATE",
+        "type": "DATE",
+        "nullable": true
+      },
+      {
+        "name": "STATUS",
+        "type": "VARCHAR",
+        "nullable": true,
+        "length": 16777216,
+        "normalize": true
+      },
+      {
+        "name": "CURRENT_LOCATION",
+        "type": "VARCHAR",
+        "nullable": true,
+        "length": 16777216
+      }
+    ],
+    "checks": [
+      {
+        "column": "TRAILER_NUMBER",
+        "kind": "range",
+        "min": "1000",
+        "max": "9999"
+      },
+      {
+        "column": "TRAILER_TYPE",
+        "kind": "enum",
+        "values": [
+          "Dry Van",
+          "Refrigerated"
+        ]
+      },
+      {
+        "column": "MODEL_YEAR",
+        "kind": "range",
+        "min": "2010",
+        "max": "2030"
+      },
+      {
+        "column": "STATUS",
+        "kind": "enum",
+        "values": [
+          "Active",
+          "Inactive"
+        ]
+      }
+    ],
+    "primary_key": [
+      "TRAILER_ID"
+    ]
+  },
+  "TRIPS": {
+    "columns": [
+      {
+        "name": "TRIP_ID",
+        "type": "VARCHAR",
+        "nullable": true,
+        "length": 16777216
+      },
+      {
+        "name": "LOAD_ID",
+        "type": "VARCHAR",
+        "nullable": true,
+        "length": 16777216
+      },
+      {
+        "name": "DRIVER_ID",
+        "type": "VARCHAR",
+        "nullable": true,
+        "length": 16777216
+      },
+      {
+        "name": "TRUCK_ID",
+        "type": "VARCHAR",
+        "nullable": true,
+        "length": 16777216
+      },
+      {
+        "name": "TRAILER_ID",
+        "type": "VARCHAR",
+        "nullable": true,
+        "length": 16777216
+      },
+      {
+        "name": "DISPATCH_DATE",
+        "type": "DATE",
+        "nullable": true
+      },
+      {
+        "name": "ACTUAL_DISTANCE_MILES",
+        "type": "NUMBER",
+        "nullable": true,
+        "precision": 38,
+        "scale": 0
+      },
+      {
+        "name": "ACTUAL_DURATION_HOURS",
+        "type": "NUMBER",
+        "nullable": true,
+        "precision": 38,
+        "scale": 1
+      },
+      {
+        "name": "FUEL_GALLONS_USED",
+        "type": "NUMBER",
+        "nullable": true,
+        "precision": 38,
+        "scale": 1
+      },
+      {
+        "name": "AVERAGE_MPG",
+        "type": "NUMBER",
+        "nullable": true,
+        "precision": 38,
+        "scale": 2
+      },
+      {
+        "name": "IDLE_TIME_HOURS",
+        "type": "NUMBER",
+        "nullable": true,
+        "precision": 38,
+        "scale": 1
+      },
+      {
+        "name": "TRIP_STATUS",
+        "type": "VARCHAR",
+        "nullable": true,
+        "length": 16777216
+      }
+    ],
+    "checks": [],
+    "primary_key": []
+  },
+  "TRUCKS": {
+    "columns": [
+      {
+        "name": "TRUCK_ID",
+        "type": "VARCHAR",
+        "nullable": true,
+        "length": 16777216
+      },
+      {
+        "name": "UNIT_NUMBER",
+        "type": "NUMBER",
+        "nullable": true,
+        "precision": 38,
+        "scale": 0
+      },
+      {
+        "name": "MAKE",
+        "type": "VARCHAR",
+        "nullable": true,
+        "length": 16777216
+      },
+      {
+        "name": "MODEL_YEAR",
+        "type": "NUMBER",
+        "nullable": true,
+        "precision": 38,
+        "scale": 0
+      },
+      {
+        "name": "VIN",
+        "type": "VARCHAR",
+        "nullable": true,
+        "length": 16777216
+      },
+      {
+        "name": "ACQUISITION_DATE",
+        "type": "DATE",
+        "nullable": true
+      },
+      {
+        "name": "ACQUISITION_MILEAGE",
+        "type": "NUMBER",
+        "nullable": true,
+        "precision": 38,
+        "scale": 0
+      },
+      {
+        "name": "FUEL_TYPE",
+        "type": "VARCHAR",
+        "nullable": true,
+        "length": 16777216
+      },
+      {
+        "name": "TANK_CAPACITY_GALLONS",
+        "type": "NUMBER",
+        "nullable": true,
+        "precision": 38,
+        "scale": 0
+      },
+      {
+        "name": "STATUS",
+        "type": "VARCHAR",
+        "nullable": true,
+        "length": 16777216
+      },
+      {
+        "name": "HOME_TERMINAL",
+        "type": "VARCHAR",
+        "nullable": true,
+        "length": 16777216
+      }
+    ],
+    "checks": [],
+    "primary_key": []
+  },
+  "TRUCK_UTILIZATION_METRICS": {
+    "columns": [
+      {
+        "name": "TRUCK_ID",
+        "type": "VARCHAR",
+        "nullable": false,
+        "length": 20,
+        "normalize": true
+      },
+      {
+        "name": "MONTH",
+        "type": "DATE",
+        "nullable": false
+      },
+      {
+        "name": "TRIPS_COMPLETED",
+        "type": "NUMBER",
+        "nullable": true,
+        "precision": 38,
+        "scale": 0
+      },
+      {
+        "name": "TOTAL_MILES",
+        "type": "NUMBER",
+        "nullable": true,
+        "precision": 38,
+        "scale": 0
+      },
+      {
+        "name": "TOTAL_REVENUE",
+        "type": "NUMBER",
+        "nullable": true,
+        "precision": 12,
+        "scale": 2
+      },
+      {
+        "name": "AVERAGE_MPG",
+        "type": "NUMBER",
+        "nullable": true,
+        "precision": 5,
+        "scale": 2
+      },
+      {
+        "name": "MAINTENANCE_EVENTS",
+        "type": "NUMBER",
+        "nullable": true,
+        "precision": 38,
+        "scale": 0
+      },
+      {
+        "name": "MAINTENANCE_COST",
+        "type": "NUMBER",
+        "nullable": true,
+        "precision": 12,
+        "scale": 2
+      },
+      {
+        "name": "DOWNTIME_HOURS",
+        "type": "NUMBER",
+        "nullable": true,
+        "precision": 8,
+        "scale": 1
+      },
+      {
+        "name": "UTILIZATION_RATE",
+        "type": "NUMBER",
+        "nullable": true,
+        "precision": 6,
+        "scale": 3
+      }
+    ],
+    "checks": [],
+    "primary_key": [
+      "TRUCK_ID",
+      "MONTH"
+    ]
+  }
+}
