@@ -1,4 +1,55 @@
-# CUSTOMER input pipeline (Sprint 2)
+# Snowflake input pipelines (Sprint 2)
+
+Each table has a separate SQL template. The `*_input_pipeline.sql` files use a
+temporary staging table, a rejection report, and a separate final `INSERT` so
+invalid rows are excluded from the target. Only run the final `INSERT` after
+reviewing the rejection report.
+
+The per-table templates were generated from `input_pipeline_specs.json`, a
+metadata snapshot of the DDL supplied for `DB_C1_G3.ALL_SGL_FILES`. The generator
+is `generate_input_pipelines.py`.
+
+Templates generated from that schema snapshot:
+
+- `delivery_events_input_pipeline.sql`
+- `drivers_input_pipeline.sql`
+- `drivers_monthly_metrics_input_pipeline.sql`
+- `facilities_input_pipeline.sql`
+- `fuel_purchases_input_pipeline.sql`
+- `loads_input_pipeline.sql`
+- `maintenance_records_input_pipeline.sql`
+- `routes_input_pipeline.sql`
+- `safety_incidents_input_pipeline.sql`
+- `trailers_input_pipeline.sql`
+- `trips_input_pipeline.sql`
+- `trucks_input_pipeline.sql`
+- `truck_utilization_metrics_input_pipeline.sql`
+
+Every file stages raw values as `VARCHAR`, converts values with safe `TRY_`
+functions, reports one primary rejection reason per row, and appends only rows
+that pass validation. It does not replace, truncate, update, or delete a target.
+
+The templates enforce declared `NOT NULL`, column length/type, `CHECK`, and
+primary-key rules from the schema snapshot. Tables without a declared primary
+key have no inferred duplicate key rule, and the DDL contains no foreign-key
+constraints to validate. The templates therefore do not guess relationships or
+other business rules. Primary-key duplicate checks compare the batch with the
+current target, so coordinate concurrent loaders that may submit the same key.
+
+Input formatting assumptions: dates use `YYYY-MM-DD`; timestamps use a
+timezone-free ISO form `YYYY-MM-DD HH:MM:SS` with up to the column's fractional
+precision (a `T` separator is also accepted); booleans use `TRUE` or `FALSE`;
+numeric strings use a sign plus digits and an optional decimal point, with no
+thousands separators or rounding beyond the declared scale. Blank/whitespace
+values become `NULL`. Primary-key and enum text is trimmed; other nonblank text
+preserves its original whitespace.
+
+The templates have local structural tests only. They have not been executed in
+Snowflake against a test table. The pasted DDL includes `CREATE OR REPLACE`
+statements, but those statements are schema input only and are not included in
+or run by the input templates.
+
+## CUSTOMER
 
 The SQL template in [customer_input_pipeline.sql](customer_input_pipeline.sql) stages incoming rows in a session-scoped temporary table, reports rejected rows, and provides a separate final `INSERT` that appends eligible rows to `DB_C1_G3.ALL_SGL_FILES.CUSTOMER`.
 
