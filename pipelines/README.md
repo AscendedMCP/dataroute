@@ -49,6 +49,29 @@ Snowflake against a test table. The pasted DDL includes `CREATE OR REPLACE`
 statements, but those statements are schema input only and are not included in
 or run by the input templates.
 
+## Data cleaning pipelines
+
+The cleaning pipelines read the source tables and rebuild separate `*_CLEANED`
+tables. They do not change the source tables or replace nulls with text. Missing
+values stay SQL `NULL` to preserve the schema and are recorded in
+`DATA_QUALITY_FLAGS`; invalid CUSTOMER enum values also become NULL and are
+flagged. Imputation is limited to values with a deterministic derivation:
+FUEL_PURCHASES `TOTAL_COST` is calculated to two decimal places only when the
+source total is null and both gallons and price are present. Other unknowns are
+retained as NULL. Run the profile, rebuild, and verification sections in order,
+and review flags after each rebuild.
+
+- [customer_cleaning_pipeline.sql](customer_cleaning_pipeline.sql) creates
+  `CUSTOMER_CLEANED`, excludes missing or overlength customer IDs, and retains
+  the most complete row when duplicate IDs are present.
+- [fuel_purchases_cleaning_pipeline.sql](fuel_purchases_cleaning_pipeline.sql)
+  creates `FUEL_PURCHASES_CLEANED` and preserves every source row because the
+  source DDL declares no primary key.
+
+The cleaned tables preserve source numeric and date types for analysis. Re-running
+either `CREATE OR REPLACE TABLE` refreshes its cleaned output from the current
+source, so do not store hand-edited values in those output tables.
+
 ## CUSTOMER
 
 The SQL template in [customer_input_pipeline.sql](customer_input_pipeline.sql) stages incoming rows in a session-scoped temporary table, reports rejected rows, and provides a separate final `INSERT` that appends eligible rows to `DB_C1_G3.ALL_SGL_FILES.CUSTOMER`.

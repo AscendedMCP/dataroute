@@ -1,0 +1,133 @@
+-- CUSTOMER cleaning pipeline for DB_C1_G3.ALL_SGL_FILES.CUSTOMER.
+-- The source table is read-only. The cleaned output keeps the source data types.
+-- Unknown values stay NULL and are identified in DATA_QUALITY_FLAGS.
+-- No customer attribute is imputed because the source schema provides no reliable derivation.
+-- Re-running the rebuild refreshes CUSTOMER_CLEANED from the current source.
+-- Missing or overlength IDs are excluded; duplicate IDs keep the most complete row.
+
+-- 1) Profile rows that will be excluded or flagged.
+WITH source_profile AS (
+    SELECT c.*,
+           NULLIF(TRIM(CUSTOMER_ID), '') AS NORMALIZED_CUSTOMER_ID,
+           ROW_NUMBER() OVER (
+               PARTITION BY NULLIF(TRIM(CUSTOMER_ID), '')
+               ORDER BY CUSTOMER_ID
+           ) AS ID_RANK
+    FROM DB_C1_G3.ALL_SGL_FILES.CUSTOMER c
+)
+SELECT COUNT(*) AS source_rows,
+       COUNT_IF(NORMALIZED_CUSTOMER_ID IS NULL) AS missing_customer_ids,
+       COUNT_IF(NORMALIZED_CUSTOMER_ID IS NOT NULL AND LENGTH(NORMALIZED_CUSTOMER_ID) > 9) AS overlength_customer_ids,
+       COUNT_IF(NORMALIZED_CUSTOMER_ID IS NOT NULL AND ID_RANK > 1) AS duplicate_customer_id_rows,
+       COUNT_IF(CUSTOMER_NAME IS NULL OR TRIM(CUSTOMER_NAME) = '') AS missing_customer_names,
+       COUNT_IF(CUSTOMER_TYPE IS NULL OR TRIM(CUSTOMER_TYPE) = '') AS missing_customer_types,
+       COUNT_IF(CUSTOMER_TYPE IS NOT NULL AND TRIM(CUSTOMER_TYPE) <> '' AND
+                UPPER(TRIM(CUSTOMER_TYPE)) NOT IN ('DEDICATED','CONTRACT','SPOT')) AS invalid_customer_types,
+       COUNT_IF(CREDIT_TERMS_DAYS IS NULL) AS missing_credit_terms_days,
+       COUNT_IF(PRIMARY_FREIGHT_TYPE IS NULL OR TRIM(PRIMARY_FREIGHT_TYPE) = '') AS missing_primary_freight_types,
+       COUNT_IF(PRIMARY_FREIGHT_TYPE IS NOT NULL AND TRIM(PRIMARY_FREIGHT_TYPE) <> '' AND
+                UPPER(TRIM(PRIMARY_FREIGHT_TYPE)) NOT IN
+                    ('GENERAL','RETAIL','CONSUMER GOODS','FOOD/BEVERAGE','ELECTRONICS','AUTOMOTIVE')) AS invalid_primary_freight_types,
+       COUNT_IF(ACCOUNT_STATUS IS NULL OR TRIM(ACCOUNT_STATUS) = '') AS missing_account_statuses,
+       COUNT_IF(ACCOUNT_STATUS IS NOT NULL AND TRIM(ACCOUNT_STATUS) <> '' AND
+                UPPER(TRIM(ACCOUNT_STATUS)) NOT IN ('INACTIVE','ACTIVE')) AS invalid_account_statuses,
+       COUNT_IF(CONTRACT_START_DATE IS NULL) AS missing_contract_start_dates,
+       COUNT_IF(ANNUAL_REVENUE_POTENTIAL IS NULL) AS missing_annual_revenue_potential
+FROM source_profile;
+
+-- 2) Normalize enum spelling, mark missing values, and retain one row per valid ID.
+CREATE OR REPLACE TABLE DB_C1_G3.ALL_SGL_FILES.CUSTOMER_CLEANED AS
+WITH normalized AS (
+    SELECT
+        NULLIF(TRIM(CUSTOMER_ID), '') AS CUSTOMER_ID,
+        NULLIF(TRIM(CUSTOMER_NAME), '') AS CUSTOMER_NAME,
+        CASE UPPER(TRIM(CUSTOMER_TYPE))
+            WHEN 'DEDICATED' THEN 'Dedicated'
+            WHEN 'CONTRACT' THEN 'Contract'
+            WHEN 'SPOT' THEN 'Spot'
+        END AS CLEAN_CUSTOMER_TYPE,
+        CREDIT_TERMS_DAYS,
+        CASE UPPER(TRIM(PRIMARY_FREIGHT_TYPE))
+            WHEN 'GENERAL' THEN 'General'
+            WHEN 'RETAIL' THEN 'Retail'
+            WHEN 'CONSUMER GOODS' THEN 'Consumer Goods'
+            WHEN 'FOOD/BEVERAGE' THEN 'Food/Beverage'
+            WHEN 'ELECTRONICS' THEN 'Electronics'
+            WHEN 'AUTOMOTIVE' THEN 'Automotive'
+        END AS CLEAN_PRIMARY_FREIGHT_TYPE,
+        CASE UPPER(TRIM(ACCOUNT_STATUS))
+            WHEN 'INACTIVE' THEN 'Inactive'
+            WHEN 'ACTIVE' THEN 'Active'
+        END AS CLEAN_ACCOUNT_STATUS,
+        CONTRACT_START_DATE,
+        ANNUAL_REVENUE_POTENTIAL,
+        CUSTOMER_ID AS SRC_CUSTOMER_ID,
+        CUSTOMER_NAME AS SRC_CUSTOMER_NAME,
+        CUSTOMER_TYPE AS SRC_CUSTOMER_TYPE,
+        PRIMARY_FREIGHT_TYPE AS SRC_PRIMARY_FREIGHT_TYPE,
+        ACCOUNT_STATUS AS SRC_ACCOUNT_STATUS,
+        COUNT(*) OVER (PARTITION BY NULLIF(TRIM(CUSTOMER_ID), '')) AS CUSTOMER_ID_COUNT
+    FROM DB_C1_G3.ALL_SGL_FILES.CUSTOMER
+), ranked AS (
+    SELECT n.*,
+           ROW_NUMBER() OVER (
+               PARTITION BY CUSTOMER_ID
+               ORDER BY
+                   IFF(CUSTOMER_NAME IS NOT NULL,1,0) +
+                   IFF(CLEAN_CUSTOMER_TYPE IS NOT NULL,1,0) +
+                   IFF(CREDIT_TERMS_DAYS IS NOT NULL,1,0) +
+                   IFF(CLEAN_PRIMARY_FREIGHT_TYPE IS NOT NULL,1,0) +
+                   IFF(CLEAN_ACCOUNT_STATUS IS NOT NULL,1,0) +
+                   IFF(CONTRACT_START_DATE IS NOT NULL,1,0) +
+                   IFF(ANNUAL_REVENUE_POTENTIAL IS NOT NULL,1,0) DESC,
+                   HASH(SRC_CUSTOMER_ID,SRC_CUSTOMER_NAME,SRC_CUSTOMER_TYPE,
+                        CREDIT_TERMS_DAYS,SRC_PRIMARY_FREIGHT_TYPE,SRC_ACCOUNT_STATUS,
+                        CONTRACT_START_DATE,ANNUAL_REVENUE_POTENTIAL)
+           ) AS ID_RANK
+    FROM normalized n
+)
+SELECT CUSTOMER_ID,
+       CUSTOMER_NAME,
+       CLEAN_CUSTOMER_TYPE AS CUSTOMER_TYPE,
+       CREDIT_TERMS_DAYS,
+       CLEAN_PRIMARY_FREIGHT_TYPE AS PRIMARY_FREIGHT_TYPE,
+       CLEAN_ACCOUNT_STATUS AS ACCOUNT_STATUS,
+       CONTRACT_START_DATE,
+       ANNUAL_REVENUE_POTENTIAL,
+       ARRAY_CONSTRUCT_COMPACT(
+           IFF(SRC_CUSTOMER_NAME IS NULL OR TRIM(SRC_CUSTOMER_NAME) = '', 'MISSING_CUSTOMER_NAME', NULL),
+           IFF(SRC_CUSTOMER_TYPE IS NULL OR TRIM(SRC_CUSTOMER_TYPE) = '', 'MISSING_CUSTOMER_TYPE', NULL),
+           IFF(SRC_CUSTOMER_TYPE IS NOT NULL AND TRIM(SRC_CUSTOMER_TYPE) <> '' AND CLEAN_CUSTOMER_TYPE IS NULL,
+               'INVALID_CUSTOMER_TYPE', NULL),
+           IFF(CREDIT_TERMS_DAYS IS NULL, 'MISSING_CREDIT_TERMS_DAYS', NULL),
+           IFF(SRC_PRIMARY_FREIGHT_TYPE IS NULL OR TRIM(SRC_PRIMARY_FREIGHT_TYPE) = '',
+               'MISSING_PRIMARY_FREIGHT_TYPE', NULL),
+           IFF(SRC_PRIMARY_FREIGHT_TYPE IS NOT NULL AND TRIM(SRC_PRIMARY_FREIGHT_TYPE) <> '' AND
+               CLEAN_PRIMARY_FREIGHT_TYPE IS NULL, 'INVALID_PRIMARY_FREIGHT_TYPE', NULL),
+           IFF(SRC_ACCOUNT_STATUS IS NULL OR TRIM(SRC_ACCOUNT_STATUS) = '', 'MISSING_ACCOUNT_STATUS', NULL),
+           IFF(SRC_ACCOUNT_STATUS IS NOT NULL AND TRIM(SRC_ACCOUNT_STATUS) <> '' AND CLEAN_ACCOUNT_STATUS IS NULL,
+               'INVALID_ACCOUNT_STATUS', NULL),
+           IFF(CONTRACT_START_DATE IS NULL, 'MISSING_CONTRACT_START_DATE', NULL),
+           IFF(ANNUAL_REVENUE_POTENTIAL IS NULL, 'MISSING_ANNUAL_REVENUE_POTENTIAL', NULL),
+           IFF(CUSTOMER_ID_COUNT > 1, 'DUPLICATE_CUSTOMER_ID', NULL)
+       ) AS DATA_QUALITY_FLAGS
+FROM ranked
+WHERE ID_RANK = 1
+  AND CUSTOMER_ID IS NOT NULL
+  AND LENGTH(CUSTOMER_ID) <= 9;
+
+-- 3) Verify the rebuilt output and review quality flags.
+SELECT COUNT(*) AS cleaned_rows,
+       COUNT_IF(ARRAY_SIZE(DATA_QUALITY_FLAGS) > 0) AS rows_with_quality_flags,
+       COUNT_IF(CUSTOMER_NAME IS NULL) AS missing_customer_names,
+       COUNT_IF(CUSTOMER_TYPE IS NULL) AS missing_or_invalid_customer_types,
+       COUNT_IF(CREDIT_TERMS_DAYS IS NULL) AS missing_credit_terms_days,
+       COUNT_IF(PRIMARY_FREIGHT_TYPE IS NULL) AS missing_or_invalid_primary_freight_types,
+       COUNT_IF(ACCOUNT_STATUS IS NULL) AS missing_or_invalid_account_statuses,
+       COUNT_IF(CONTRACT_START_DATE IS NULL) AS missing_contract_start_dates,
+       COUNT_IF(ANNUAL_REVENUE_POTENTIAL IS NULL) AS missing_annual_revenue_potential
+FROM DB_C1_G3.ALL_SGL_FILES.CUSTOMER_CLEANED;
+
+-- SELECT CUSTOMER_ID, CUSTOMER_NAME, DATA_QUALITY_FLAGS
+-- FROM DB_C1_G3.ALL_SGL_FILES.CUSTOMER_CLEANED
+-- WHERE ARRAY_SIZE(DATA_QUALITY_FLAGS) > 0;

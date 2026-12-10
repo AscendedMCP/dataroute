@@ -1,0 +1,103 @@
+-- FUEL_PURCHASES cleaning pipeline for DB_C1_G3.ALL_SGL_FILES.FUEL_PURCHASES.
+-- The source table is read-only. The cleaned output keeps the source data types.
+-- Unknown values stay NULL and are identified in DATA_QUALITY_FLAGS.
+-- TOTAL_COST is imputed only when both GALLONS and PRICE_PER_GALLON are present.
+-- Re-running the rebuild refreshes FUEL_PURCHASES_CLEANED from the current source.
+-- No primary key is declared for this source table, so rows are preserved without deduplication.
+
+-- 1) Profile nulls and blank text before rebuilding the cleaned output.
+SELECT COUNT(*) AS source_rows,
+       COUNT_IF(FUEL_PURCHASE_ID IS NULL OR TRIM(FUEL_PURCHASE_ID) = '') AS missing_fuel_purchase_ids,
+       COUNT_IF(TRIP_ID IS NULL OR TRIM(TRIP_ID) = '') AS missing_trip_ids,
+       COUNT_IF(TRUCK_ID IS NULL OR TRIM(TRUCK_ID) = '') AS missing_truck_ids,
+       COUNT_IF(DRIVER_ID IS NULL OR TRIM(DRIVER_ID) = '') AS missing_driver_ids,
+       COUNT_IF(PURCHASE_DATE IS NULL) AS missing_purchase_dates,
+       COUNT_IF(LOCATION_CITY IS NULL OR TRIM(LOCATION_CITY) = '') AS missing_location_cities,
+       COUNT_IF(LOCATION_STATE IS NULL OR TRIM(LOCATION_STATE) = '') AS missing_location_states,
+       COUNT_IF(GALLONS IS NULL) AS missing_gallons,
+       COUNT_IF(PRICE_PER_GALLON IS NULL) AS missing_prices_per_gallon,
+       COUNT_IF(TOTAL_COST IS NULL) AS missing_total_costs,
+       COUNT_IF(TOTAL_COST IS NULL AND GALLONS IS NOT NULL AND PRICE_PER_GALLON IS NOT NULL) AS imputable_missing_total_costs,
+       COUNT_IF(FUEL_CARD_NUMBER IS NULL OR TRIM(FUEL_CARD_NUMBER) = '') AS missing_fuel_card_numbers
+FROM DB_C1_G3.ALL_SGL_FILES.FUEL_PURCHASES;
+
+-- 2) Trim text fields, derive TOTAL_COST where both inputs exist, and flag missing fields.
+CREATE OR REPLACE TABLE DB_C1_G3.ALL_SGL_FILES.FUEL_PURCHASES_CLEANED AS
+WITH normalized AS (
+    SELECT
+        NULLIF(TRIM(FUEL_PURCHASE_ID), '') AS FUEL_PURCHASE_ID,
+        NULLIF(TRIM(TRIP_ID), '') AS TRIP_ID,
+        NULLIF(TRIM(TRUCK_ID), '') AS TRUCK_ID,
+        NULLIF(TRIM(DRIVER_ID), '') AS DRIVER_ID,
+        PURCHASE_DATE,
+        NULLIF(TRIM(LOCATION_CITY), '') AS LOCATION_CITY,
+        NULLIF(TRIM(LOCATION_STATE), '') AS LOCATION_STATE,
+        GALLONS,
+        PRICE_PER_GALLON,
+        TOTAL_COST AS SRC_TOTAL_COST,
+        CASE
+            WHEN TOTAL_COST IS NOT NULL THEN TOTAL_COST
+            WHEN GALLONS IS NOT NULL AND PRICE_PER_GALLON IS NOT NULL
+                THEN CAST(ROUND(GALLONS * PRICE_PER_GALLON, 2) AS NUMBER(38,2))
+        END AS CLEAN_TOTAL_COST,
+        NULLIF(TRIM(FUEL_CARD_NUMBER), '') AS FUEL_CARD_NUMBER,
+        FUEL_PURCHASE_ID AS SRC_FUEL_PURCHASE_ID,
+        TRIP_ID AS SRC_TRIP_ID,
+        TRUCK_ID AS SRC_TRUCK_ID,
+        DRIVER_ID AS SRC_DRIVER_ID,
+        LOCATION_CITY AS SRC_LOCATION_CITY,
+        LOCATION_STATE AS SRC_LOCATION_STATE,
+        FUEL_CARD_NUMBER AS SRC_FUEL_CARD_NUMBER
+    FROM DB_C1_G3.ALL_SGL_FILES.FUEL_PURCHASES
+)
+SELECT FUEL_PURCHASE_ID,
+       TRIP_ID,
+       TRUCK_ID,
+       DRIVER_ID,
+       PURCHASE_DATE,
+       LOCATION_CITY,
+       LOCATION_STATE,
+       GALLONS,
+       PRICE_PER_GALLON,
+       CLEAN_TOTAL_COST AS TOTAL_COST,
+       FUEL_CARD_NUMBER,
+       SRC_TOTAL_COST IS NULL AND GALLONS IS NOT NULL AND PRICE_PER_GALLON IS NOT NULL AS TOTAL_COST_WAS_IMPUTED,
+       ARRAY_CONSTRUCT_COMPACT(
+           IFF(SRC_FUEL_PURCHASE_ID IS NULL OR TRIM(SRC_FUEL_PURCHASE_ID) = '', 'MISSING_FUEL_PURCHASE_ID', NULL),
+           IFF(SRC_TRIP_ID IS NULL OR TRIM(SRC_TRIP_ID) = '', 'MISSING_TRIP_ID', NULL),
+           IFF(SRC_TRUCK_ID IS NULL OR TRIM(SRC_TRUCK_ID) = '', 'MISSING_TRUCK_ID', NULL),
+           IFF(SRC_DRIVER_ID IS NULL OR TRIM(SRC_DRIVER_ID) = '', 'MISSING_DRIVER_ID', NULL),
+           IFF(PURCHASE_DATE IS NULL, 'MISSING_PURCHASE_DATE', NULL),
+           IFF(SRC_LOCATION_CITY IS NULL OR TRIM(SRC_LOCATION_CITY) = '', 'MISSING_LOCATION_CITY', NULL),
+           IFF(SRC_LOCATION_STATE IS NULL OR TRIM(SRC_LOCATION_STATE) = '', 'MISSING_LOCATION_STATE', NULL),
+           IFF(GALLONS IS NULL, 'MISSING_GALLONS', NULL),
+           IFF(PRICE_PER_GALLON IS NULL, 'MISSING_PRICE_PER_GALLON', NULL),
+           IFF(SRC_TOTAL_COST IS NULL, 'MISSING_TOTAL_COST', NULL),
+           IFF(SRC_TOTAL_COST IS NULL AND GALLONS IS NOT NULL AND PRICE_PER_GALLON IS NOT NULL,
+               'IMPUTED_TOTAL_COST', NULL),
+           IFF(SRC_TOTAL_COST IS NULL AND (GALLONS IS NULL OR PRICE_PER_GALLON IS NULL),
+               'UNIMPUTABLE_TOTAL_COST', NULL),
+           IFF(SRC_FUEL_CARD_NUMBER IS NULL OR TRIM(SRC_FUEL_CARD_NUMBER) = '', 'MISSING_FUEL_CARD_NUMBER', NULL)
+       ) AS DATA_QUALITY_FLAGS
+FROM normalized;
+
+-- 3) Verify the output row count and missing values after cleaning.
+SELECT COUNT(*) AS cleaned_rows,
+       COUNT_IF(ARRAY_SIZE(DATA_QUALITY_FLAGS) > 0) AS rows_with_quality_flags,
+       COUNT_IF(FUEL_PURCHASE_ID IS NULL) AS missing_fuel_purchase_ids,
+       COUNT_IF(TRIP_ID IS NULL) AS missing_trip_ids,
+       COUNT_IF(TRUCK_ID IS NULL) AS missing_truck_ids,
+       COUNT_IF(DRIVER_ID IS NULL) AS missing_driver_ids,
+       COUNT_IF(PURCHASE_DATE IS NULL) AS missing_purchase_dates,
+       COUNT_IF(LOCATION_CITY IS NULL) AS missing_location_cities,
+       COUNT_IF(LOCATION_STATE IS NULL) AS missing_location_states,
+       COUNT_IF(GALLONS IS NULL) AS missing_gallons,
+       COUNT_IF(PRICE_PER_GALLON IS NULL) AS missing_prices_per_gallon,
+       COUNT_IF(TOTAL_COST IS NULL) AS missing_total_costs,
+       COUNT_IF(FUEL_CARD_NUMBER IS NULL) AS missing_fuel_card_numbers,
+       COUNT_IF(TOTAL_COST_WAS_IMPUTED) AS imputed_total_costs
+FROM DB_C1_G3.ALL_SGL_FILES.FUEL_PURCHASES_CLEANED;
+
+-- SELECT FUEL_PURCHASE_ID, TRIP_ID, TRUCK_ID, DRIVER_ID, DATA_QUALITY_FLAGS
+-- FROM DB_C1_G3.ALL_SGL_FILES.FUEL_PURCHASES_CLEANED
+-- WHERE ARRAY_SIZE(DATA_QUALITY_FLAGS) > 0;
