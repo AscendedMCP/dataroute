@@ -125,3 +125,10 @@ From the repository root, run `python -m unittest discover -s tests`. These offl
 - The target primary key may not prevent duplicates by itself in Snowflake. The template checks target and batch IDs before insertion; coordinate concurrent loaders for this table so two batches cannot race on the same new ID.
 - The screenshot DDL result text was small; verify the allowed freight type strings against the live DDL before production use.
 
+
+
+### FACILITIES
+
+- [facilities_cleaning_pipeline.sql](facilities_cleaning_pipeline.sql) profiles the source and rebuilds `FACILITIES_CLEANED` without changing `FACILITIES`. Missing values are stored as `unknown`, invalid values as `invalid`, and all cleaned data columns are `VARCHAR` so sentinels can coexist with valid values.
+- It keeps the most complete row for duplicate facility IDs and records duplicate IDs plus missing or invalid fields in `DATA_QUALITY_FLAGS`. It validates the observed facility types and operating-hour values, US state abbreviations, latitude/longitude bounds, and dock-door counts from 0 to 500.
+- The observed facility profile had 50 rows; after rebuilding, 50 rows remained and none had quality flags. Re-run the profile, rebuild, and verification sections when the source changes.
