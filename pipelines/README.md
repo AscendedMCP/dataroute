@@ -52,14 +52,18 @@ or run by the input templates.
 ## Data cleaning pipelines
 
 The cleaning pipelines read the source tables and rebuild separate `*_CLEANED`
-tables. They do not change the source tables or replace nulls with text. Missing
-values stay SQL `NULL` to preserve the schema and are recorded in
-`DATA_QUALITY_FLAGS`; invalid CUSTOMER enum values also become NULL and are
-flagged. Imputation is limited to values with a deterministic derivation:
-FUEL_PURCHASES `TOTAL_COST` is calculated to two decimal places only when the
-source total is null and both gallons and price are present. Other unknowns are
-retained as NULL. Run the profile, rebuild, and verification sections in order,
-and review flags after each rebuild.
+tables without changing their source tables. `CUSTOMER_CLEANED` and
+`FUEL_PURCHASES_CLEANED` preserve SQL NULL values and record applicable issues
+in `DATA_QUALITY_FLAGS`. Invalid CUSTOMER enum values become NULL and are
+flagged. `FUEL_PURCHASES` `TOTAL_COST` is calculated to two decimal places
+only when the source total is null and both gallons and price are present.
+
+The LOADS and TRAILERS pipelines store missing values as `unknown` and invalid
+values as `invalid`. All data columns in `LOADS_CLEANED` and
+`TRAILERS_CLEANED` are VARCHAR so valid numbers and dates are stored as text
+alongside these sentinels. Their existing missing, invalid, and duplicate checks
+remain in `DATA_QUALITY_FLAGS`. Run the profile, rebuild, and verification
+sections in order, and review flags after each rebuild.
 
 - [customer_cleaning_pipeline.sql](customer_cleaning_pipeline.sql) creates
   `CUSTOMER_CLEANED`, excludes missing or overlength customer IDs, and retains
@@ -67,10 +71,18 @@ and review flags after each rebuild.
 - [fuel_purchases_cleaning_pipeline.sql](fuel_purchases_cleaning_pipeline.sql)
   creates `FUEL_PURCHASES_CLEANED` and preserves every source row because the
   source DDL declares no primary key.
+- [loads_cleaning_pipeline.sql](loads_cleaning_pipeline.sql) creates
+  `LOADS_CLEANED`, stores missing and invalid values as `unknown` and
+  `invalid`, and keeps the most complete row per load ID.
+- [trailers_cleaning_pipeline.sql](trailers_cleaning_pipeline.sql) creates
+  `TRAILERS_CLEANED`, stores missing and invalid values as `unknown` and
+  `invalid`, and retains duplicate number and VIN quality flags.
 
-The cleaned tables preserve source numeric and date types for analysis. Re-running
-either `CREATE OR REPLACE TABLE` refreshes its cleaned output from the current
-source, so do not store hand-edited values in those output tables.
+`CUSTOMER_CLEANED` and `FUEL_PURCHASES_CLEANED` preserve source numeric and
+date types. `LOADS_CLEANED` and `TRAILERS_CLEANED` use VARCHAR data columns to
+hold the literal sentinels. Re-running a pipeline's `CREATE OR REPLACE TABLE`
+refreshes its cleaned output from the current source, so do not store
+hand-edited values in those output tables.
 
 ## CUSTOMER
 
