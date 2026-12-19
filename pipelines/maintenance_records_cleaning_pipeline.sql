@@ -1,0 +1,348 @@
+-- ==============================================
+-- MAINTENANCE RECORDS CLEANING PIPELINE
+-- Output: DB_C1_G3.ALL_SGL_FILES.MAINTENANCE_RECORDS_CLEANED
+-- Original MAINTENANCE_RECORDS table is never modified.
+-- MAINTENANCE_RECORDS_EXCLUDED stores records excluded from MAINTENANCE_RECORDS_CLEANED
+-- ==============================================
+
+
+CREATE OR REPLACE TABLE DB_C1_G3.ALL_SGL_FILES.MAINTENANCE_RECORDS_CLEANED AS
+
+WITH NORMALIZED AS (
+    SELECT
+        NULLIF(UPPER(TRIM(MAINTENANCE_ID)), '') AS MAINTENANCE_ID,
+        NULLIF(UPPER(TRIM(TRUCK_ID)), '') AS TRUCK_ID,
+        MAINTENANCE_DATE,
+
+        CASE UPPER(TRIM(MAINTENANCE_TYPE))
+            WHEN 'BRAKE' THEN 'Brake'
+            WHEN 'ENGINE' THEN 'Engine'
+            WHEN 'INSPECTION' THEN 'Inspection'
+            WHEN 'PREVENTIVE' THEN 'Preventive'
+            WHEN 'REPAIR' THEN 'Repair'
+            WHEN 'TIRE' THEN 'Tire'
+            WHEN 'TRANSMISSION' THEN 'Transmission'
+            ELSE NULLIF(TRIM(MAINTENANCE_TYPE), '')
+        END AS MAINTENANCE_TYPE,
+
+        ODOMETER_READING,
+        LABOR_HOURS,
+        LABOR_COST,
+        PARTS_COST,
+        TOTAL_COST,
+        NULLIF(TRIM(FACILITY_LOCATION), '') AS FACILITY_LOCATION,
+        DOWNTIME_HOURS,
+        NULLIF(TRIM(SERVICE_DESCRIPTION), '') AS SERVICE_DESCRIPTION,
+
+        -- Keep original type to identify invalid values
+        MAINTENANCE_TYPE AS SRC_MAINTENANCE_TYPE
+
+    FROM DB_C1_G3.ALL_SGL_FILES.MAINTENANCE_RECORDS
+),
+
+RANKED AS (
+    SELECT
+        n.*,
+
+        COUNT(*) OVER (
+            PARTITION BY MAINTENANCE_ID
+        ) AS MAINTENANCE_ID_COUNT,
+
+        ROW_NUMBER() OVER (
+            PARTITION BY MAINTENANCE_ID
+            ORDER BY
+                IFF(TRUCK_ID IS NOT NULL, 1, 0) +
+                IFF(MAINTENANCE_DATE IS NOT NULL, 1, 0) +
+                IFF(MAINTENANCE_TYPE IS NOT NULL, 1, 0) +
+                IFF(ODOMETER_READING IS NOT NULL, 1, 0) +
+                IFF(LABOR_HOURS IS NOT NULL, 1, 0) +
+                IFF(LABOR_COST IS NOT NULL, 1, 0) +
+                IFF(PARTS_COST IS NOT NULL, 1, 0) +
+                IFF(TOTAL_COST IS NOT NULL, 1, 0) +
+                IFF(FACILITY_LOCATION IS NOT NULL, 1, 0) +
+                IFF(DOWNTIME_HOURS IS NOT NULL, 1, 0) +
+                IFF(SERVICE_DESCRIPTION IS NOT NULL, 1, 0)
+                DESC,
+
+                HASH(
+                    MAINTENANCE_ID,
+                    TRUCK_ID,
+                    MAINTENANCE_DATE,
+                    MAINTENANCE_TYPE,
+                    ODOMETER_READING,
+                    LABOR_HOURS,
+                    LABOR_COST,
+                    PARTS_COST,
+                    TOTAL_COST,
+                    FACILITY_LOCATION,
+                    DOWNTIME_HOURS,
+                    SERVICE_DESCRIPTION
+                )
+        ) AS ID_RANK
+
+    FROM NORMALIZED n
+),
+
+-- Foreign keys are informational in Snowflake (not enforced),
+-- so orphaned truck references are checked explicitly
+REF_CHECKED AS (
+    SELECT
+        r.*,
+        (t.TRUCK_ID IS NULL) AS TRUCK_NOT_FOUND
+
+    FROM RANKED r
+
+    LEFT JOIN (
+        SELECT DISTINCT UPPER(TRIM(TRUCK_ID)) AS TRUCK_ID
+        FROM DB_C1_G3.ALL_SGL_FILES.TRUCKS
+    ) t ON r.TRUCK_ID = t.TRUCK_ID
+)
+
+SELECT
+    MAINTENANCE_ID,
+    TRUCK_ID,
+    MAINTENANCE_DATE,
+    MAINTENANCE_TYPE,
+    ODOMETER_READING,
+    LABOR_HOURS,
+    LABOR_COST,
+    PARTS_COST,
+    TOTAL_COST,
+    FACILITY_LOCATION,
+    DOWNTIME_HOURS,
+    SERVICE_DESCRIPTION,
+
+    ARRAY_CONSTRUCT_COMPACT(
+
+        IFF(MAINTENANCE_ID IS NULL,
+            'MISSING_MAINTENANCE_ID', NULL),
+
+        IFF(TRUCK_ID IS NULL,
+            'MISSING_TRUCK_ID', NULL),
+
+        IFF(MAINTENANCE_DATE IS NULL,
+            'MISSING_MAINTENANCE_DATE', NULL),
+
+        IFF(MAINTENANCE_TYPE IS NULL,
+            'MISSING_MAINTENANCE_TYPE', NULL),
+
+        IFF(
+            SRC_MAINTENANCE_TYPE IS NOT NULL
+            AND TRIM(SRC_MAINTENANCE_TYPE) <> ''
+            AND MAINTENANCE_TYPE NOT IN (
+                'Brake', 'Engine', 'Inspection', 'Preventive',
+                'Repair', 'Tire', 'Transmission'
+            ),
+            'INVALID_MAINTENANCE_TYPE',
+            NULL
+        ),
+
+        IFF(ODOMETER_READING IS NULL,
+            'MISSING_ODOMETER_READING', NULL),
+
+        IFF(LABOR_HOURS IS NULL,
+            'MISSING_LABOR_HOURS', NULL),
+
+        IFF(LABOR_COST IS NULL,
+            'MISSING_LABOR_COST', NULL),
+
+        IFF(PARTS_COST IS NULL,
+            'MISSING_PARTS_COST', NULL),
+
+        IFF(TOTAL_COST IS NULL,
+            'MISSING_TOTAL_COST', NULL),
+
+        IFF(FACILITY_LOCATION IS NULL,
+            'MISSING_FACILITY_LOCATION', NULL),
+
+        IFF(DOWNTIME_HOURS IS NULL,
+            'MISSING_DOWNTIME_HOURS', NULL),
+
+        IFF(SERVICE_DESCRIPTION IS NULL,
+            'MISSING_SERVICE_DESCRIPTION', NULL),
+
+        IFF(MAINTENANCE_DATE > CURRENT_DATE(),
+            'FUTURE_MAINTENANCE_DATE', NULL),
+
+        IFF(ODOMETER_READING < 0,
+            'NEGATIVE_ODOMETER_READING', NULL),
+
+        IFF(LABOR_HOURS < 0,
+            'NEGATIVE_LABOR_HOURS', NULL),
+
+        IFF(LABOR_COST < 0,
+            'NEGATIVE_LABOR_COST', NULL),
+
+        IFF(PARTS_COST < 0,
+            'NEGATIVE_PARTS_COST', NULL),
+
+        IFF(TOTAL_COST < 0,
+            'NEGATIVE_TOTAL_COST', NULL),
+
+        IFF(DOWNTIME_HOURS < 0,
+            'NEGATIVE_DOWNTIME_HOURS', NULL),
+
+        -- TOTAL_COST should equal LABOR_COST + PARTS_COST (1 cent tolerance)
+        IFF(
+            LABOR_COST IS NOT NULL
+            AND PARTS_COST IS NOT NULL
+            AND TOTAL_COST IS NOT NULL
+            AND ABS(TOTAL_COST - (LABOR_COST + PARTS_COST)) > 0.01,
+            'TOTAL_COST_MISMATCH',
+            NULL
+        ),
+
+        IFF(TRUCK_ID IS NOT NULL AND TRUCK_NOT_FOUND,
+            'ORPHAN_TRUCK_ID', NULL),
+
+        IFF(MAINTENANCE_ID_COUNT > 1,
+            'DUPLICATE_MAINTENANCE_ID', NULL)
+
+    ) AS DATA_QUALITY_FLAGS
+
+FROM REF_CHECKED
+
+WHERE ID_RANK = 1
+  AND MAINTENANCE_ID IS NOT NULL;
+
+
+
+-- Create a separate table (MAINTENANCE_RECORDS_EXCLUDED) to store records excluded from MAINTENANCE_RECORDS_CLEANED
+
+CREATE OR REPLACE TABLE DB_C1_G3.ALL_SGL_FILES.MAINTENANCE_RECORDS_EXCLUDED AS
+
+WITH NORMALIZED AS (
+    SELECT
+        NULLIF(UPPER(TRIM(MAINTENANCE_ID)), '') AS MAINTENANCE_ID,
+        NULLIF(UPPER(TRIM(TRUCK_ID)), '') AS TRUCK_ID,
+        MAINTENANCE_DATE,
+
+        CASE UPPER(TRIM(MAINTENANCE_TYPE))
+            WHEN 'BRAKE' THEN 'Brake'
+            WHEN 'ENGINE' THEN 'Engine'
+            WHEN 'INSPECTION' THEN 'Inspection'
+            WHEN 'PREVENTIVE' THEN 'Preventive'
+            WHEN 'REPAIR' THEN 'Repair'
+            WHEN 'TIRE' THEN 'Tire'
+            WHEN 'TRANSMISSION' THEN 'Transmission'
+            ELSE NULLIF(TRIM(MAINTENANCE_TYPE), '')
+        END AS MAINTENANCE_TYPE,
+
+        ODOMETER_READING,
+        LABOR_HOURS,
+        LABOR_COST,
+        PARTS_COST,
+        TOTAL_COST,
+        NULLIF(TRIM(FACILITY_LOCATION), '') AS FACILITY_LOCATION,
+        DOWNTIME_HOURS,
+        NULLIF(TRIM(SERVICE_DESCRIPTION), '') AS SERVICE_DESCRIPTION,
+
+        MAINTENANCE_TYPE AS SRC_MAINTENANCE_TYPE
+
+    FROM DB_C1_G3.ALL_SGL_FILES.MAINTENANCE_RECORDS
+),
+
+RANKED AS (
+    SELECT
+        n.*,
+
+        COUNT(*) OVER (
+            PARTITION BY MAINTENANCE_ID
+        ) AS MAINTENANCE_ID_COUNT,
+
+        ROW_NUMBER() OVER (
+            PARTITION BY MAINTENANCE_ID
+            ORDER BY
+                IFF(TRUCK_ID IS NOT NULL, 1, 0) +
+                IFF(MAINTENANCE_DATE IS NOT NULL, 1, 0) +
+                IFF(MAINTENANCE_TYPE IS NOT NULL, 1, 0) +
+                IFF(ODOMETER_READING IS NOT NULL, 1, 0) +
+                IFF(LABOR_HOURS IS NOT NULL, 1, 0) +
+                IFF(LABOR_COST IS NOT NULL, 1, 0) +
+                IFF(PARTS_COST IS NOT NULL, 1, 0) +
+                IFF(TOTAL_COST IS NOT NULL, 1, 0) +
+                IFF(FACILITY_LOCATION IS NOT NULL, 1, 0) +
+                IFF(DOWNTIME_HOURS IS NOT NULL, 1, 0) +
+                IFF(SERVICE_DESCRIPTION IS NOT NULL, 1, 0)
+                DESC,
+
+                HASH(
+                    MAINTENANCE_ID,
+                    TRUCK_ID,
+                    MAINTENANCE_DATE,
+                    MAINTENANCE_TYPE,
+                    ODOMETER_READING,
+                    LABOR_HOURS,
+                    LABOR_COST,
+                    PARTS_COST,
+                    TOTAL_COST,
+                    FACILITY_LOCATION,
+                    DOWNTIME_HOURS,
+                    SERVICE_DESCRIPTION
+                )
+        ) AS ID_RANK
+
+    FROM NORMALIZED n
+)
+
+SELECT
+    *,
+    CASE
+        WHEN MAINTENANCE_ID IS NULL
+            THEN 'MISSING_MAINTENANCE_ID'
+        WHEN ID_RANK > 1
+            THEN 'DUPLICATE_MAINTENANCE_ID'
+    END AS EXCLUSION_REASON
+
+FROM RANKED
+
+WHERE MAINTENANCE_ID IS NULL
+   OR ID_RANK > 1;
+
+
+
+-- Check the cleaning results
+
+SELECT
+    COUNT(*) AS CLEANED_ROWS,
+
+    COUNT_IF(ARRAY_SIZE(DATA_QUALITY_FLAGS) > 0)
+        AS ROWS_WITH_QUALITY_FLAGS,
+
+    COUNT_IF(MAINTENANCE_ID IS NULL)
+        AS NULL_MAINTENANCE_IDS,
+
+    COUNT_IF(MAINTENANCE_TYPE IS NULL)
+        AS NULL_MAINTENANCE_TYPE,
+
+    COUNT_IF(
+        ARRAY_SIZE(DATA_QUALITY_FLAGS) = 0
+    ) AS ROWS_WITH_NO_QUALITY_FLAGS
+
+FROM DB_C1_G3.ALL_SGL_FILES.MAINTENANCE_RECORDS_CLEANED;
+
+
+-- Breakdown of each data quality flag
+SELECT
+    f.VALUE::STRING AS DATA_QUALITY_FLAG,
+    COUNT(*) AS FLAGGED_ROWS
+FROM DB_C1_G3.ALL_SGL_FILES.MAINTENANCE_RECORDS_CLEANED,
+     LATERAL FLATTEN(INPUT => DATA_QUALITY_FLAGS) f
+GROUP BY 1
+ORDER BY FLAGGED_ROWS DESC;
+
+
+-- View records that are flagged (have problems but are still included in MAINTENANCE_RECORDS_CLEANED)
+SELECT *
+FROM DB_C1_G3.ALL_SGL_FILES.MAINTENANCE_RECORDS_CLEANED
+WHERE ARRAY_SIZE(DATA_QUALITY_FLAGS) > 0;
+
+
+-- Check excluded records
+SELECT *
+FROM DB_C1_G3.ALL_SGL_FILES.MAINTENANCE_RECORDS_EXCLUDED;
+
+-- Count excluded records
+SELECT
+    COUNT(*) AS TOTAL_EXCLUDED_ROWS
+FROM DB_C1_G3.ALL_SGL_FILES.MAINTENANCE_RECORDS_EXCLUDED;
