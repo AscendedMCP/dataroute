@@ -1,0 +1,223 @@
+-- ==============================================
+-- TRUCK UTILIZATION METRICS CLEANING PIPELINE
+-- Output: DB_C1_G3.ALL_SGL_FILES.TRUCK_UTILIZATION_METRICS_CLEANED
+-- Original TRUCK_UTILIZATION_METRICS table is never modified.
+-- Record key = TRUCK_ID + MONTH (one row per truck per month)
+-- ==============================================
+
+
+CREATE OR REPLACE TABLE DB_C1_G3.ALL_SGL_FILES.TRUCK_UTILIZATION_METRICS_CLEANED AS
+
+WITH NORMALIZED AS (
+    SELECT
+        NULLIF(UPPER(TRIM(TRUCK_ID)), '') AS TRUCK_ID,
+        MONTH,
+        TRIPS_COMPLETED,
+        TOTAL_MILES,
+        TOTAL_REVENUE,
+        AVERAGE_MPG,
+        MAINTENANCE_EVENTS,
+        MAINTENANCE_COST,
+        DOWNTIME_HOURS,
+        UTILIZATION_RATE
+
+    FROM DB_C1_G3.ALL_SGL_FILES.TRUCK_UTILIZATION_METRICS
+),
+
+RANKED AS (
+    SELECT
+        n.*,
+
+        COUNT(*) OVER (
+            PARTITION BY TRUCK_ID, MONTH
+        ) AS KEY_COUNT,
+
+        ROW_NUMBER() OVER (
+            PARTITION BY TRUCK_ID, MONTH
+            ORDER BY
+                IFF(TRIPS_COMPLETED IS NOT NULL, 1, 0) +
+                IFF(TOTAL_MILES IS NOT NULL, 1, 0) +
+                IFF(TOTAL_REVENUE IS NOT NULL, 1, 0) +
+                IFF(AVERAGE_MPG IS NOT NULL, 1, 0) +
+                IFF(MAINTENANCE_EVENTS IS NOT NULL, 1, 0) +
+                IFF(MAINTENANCE_COST IS NOT NULL, 1, 0) +
+                IFF(DOWNTIME_HOURS IS NOT NULL, 1, 0) +
+                IFF(UTILIZATION_RATE IS NOT NULL, 1, 0)
+                DESC,
+
+                HASH(
+                    TRUCK_ID,
+                    MONTH,
+                    TRIPS_COMPLETED,
+                    TOTAL_MILES,
+                    TOTAL_REVENUE,
+                    AVERAGE_MPG,
+                    MAINTENANCE_EVENTS,
+                    MAINTENANCE_COST,
+                    DOWNTIME_HOURS,
+                    UTILIZATION_RATE
+                )
+        ) AS KEY_RANK
+
+    FROM NORMALIZED n
+),
+
+-- Foreign keys are informational in Snowflake (not enforced),
+-- so orphaned truck references are checked explicitly
+REF_CHECKED AS (
+    SELECT
+        r.*,
+        (t.TRUCK_ID IS NULL) AS TRUCK_NOT_FOUND
+
+    FROM RANKED r
+
+    LEFT JOIN (
+        SELECT DISTINCT UPPER(TRIM(TRUCK_ID)) AS TRUCK_ID
+        FROM DB_C1_G3.ALL_SGL_FILES.TRUCKS
+    ) t ON r.TRUCK_ID = t.TRUCK_ID
+)
+
+SELECT
+    TRUCK_ID,
+    MONTH,
+    TRIPS_COMPLETED,
+    TOTAL_MILES,
+    TOTAL_REVENUE,
+    AVERAGE_MPG,
+    MAINTENANCE_EVENTS,
+    MAINTENANCE_COST,
+    DOWNTIME_HOURS,
+    UTILIZATION_RATE,
+
+    ARRAY_CONSTRUCT_COMPACT(
+
+        IFF(TRUCK_ID IS NULL,
+            'MISSING_TRUCK_ID', NULL),
+
+        IFF(MONTH IS NULL,
+            'MISSING_MONTH', NULL),
+
+        IFF(TRIPS_COMPLETED IS NULL,
+            'MISSING_TRIPS_COMPLETED', NULL),
+
+        IFF(TOTAL_MILES IS NULL,
+            'MISSING_TOTAL_MILES', NULL),
+
+        IFF(TOTAL_REVENUE IS NULL,
+            'MISSING_TOTAL_REVENUE', NULL),
+
+        IFF(AVERAGE_MPG IS NULL,
+            'MISSING_AVERAGE_MPG', NULL),
+
+        IFF(MAINTENANCE_EVENTS IS NULL,
+            'MISSING_MAINTENANCE_EVENTS', NULL),
+
+        IFF(MAINTENANCE_COST IS NULL,
+            'MISSING_MAINTENANCE_COST', NULL),
+
+        IFF(DOWNTIME_HOURS IS NULL,
+            'MISSING_DOWNTIME_HOURS', NULL),
+
+        IFF(UTILIZATION_RATE IS NULL,
+            'MISSING_UTILIZATION_RATE', NULL),
+
+        -- MONTH is stored as the first day of the month
+        IFF(MONTH IS NOT NULL AND DAY(MONTH) <> 1,
+            'MONTH_NOT_FIRST_OF_MONTH', NULL),
+
+        IFF(MONTH > CURRENT_DATE(),
+            'FUTURE_MONTH', NULL),
+
+        IFF(TRIPS_COMPLETED < 0,
+            'NEGATIVE_TRIPS_COMPLETED', NULL),
+
+        IFF(TOTAL_MILES < 0,
+            'NEGATIVE_TOTAL_MILES', NULL),
+
+        IFF(TOTAL_REVENUE < 0,
+            'NEGATIVE_TOTAL_REVENUE', NULL),
+
+        IFF(AVERAGE_MPG <= 0,
+            'INVALID_AVERAGE_MPG', NULL),
+
+        IFF(MAINTENANCE_EVENTS < 0,
+            'NEGATIVE_MAINTENANCE_EVENTS', NULL),
+
+        IFF(MAINTENANCE_COST < 0,
+            'NEGATIVE_MAINTENANCE_COST', NULL),
+
+        IFF(DOWNTIME_HOURS < 0,
+            'NEGATIVE_DOWNTIME_HOURS', NULL),
+
+        IFF(UTILIZATION_RATE < 0,
+            'NEGATIVE_UTILIZATION_RATE', NULL),
+
+        -- Downtime cannot exceed the number of hours in the month
+        IFF(
+            MONTH IS NOT NULL
+            AND DOWNTIME_HOURS > DAY(LAST_DAY(MONTH)) * 24,
+            'DOWNTIME_EXCEEDS_MONTH_HOURS',
+            NULL
+        ),
+
+        -- Maintenance cost, downtime and event count should agree with each other
+        IFF(MAINTENANCE_EVENTS = 0 AND MAINTENANCE_COST > 0,
+            'MAINTENANCE_COST_WITHOUT_EVENTS', NULL),
+
+        IFF(MAINTENANCE_EVENTS = 0 AND DOWNTIME_HOURS > 0,
+            'DOWNTIME_WITHOUT_EVENTS', NULL),
+
+        IFF(MAINTENANCE_EVENTS > 0 AND MAINTENANCE_COST = 0,
+            'EVENTS_WITHOUT_MAINTENANCE_COST', NULL),
+
+        IFF(TRUCK_ID IS NOT NULL AND TRUCK_NOT_FOUND,
+            'ORPHAN_TRUCK_ID', NULL),
+
+        IFF(KEY_COUNT > 1,
+            'DUPLICATE_TRUCK_MONTH', NULL)
+
+    ) AS DATA_QUALITY_FLAGS
+
+FROM REF_CHECKED
+
+WHERE KEY_RANK = 1
+  AND TRUCK_ID IS NOT NULL
+  AND MONTH IS NOT NULL;
+
+
+
+-- Check the cleaning results
+
+SELECT
+    COUNT(*) AS CLEANED_ROWS,
+
+    COUNT_IF(ARRAY_SIZE(DATA_QUALITY_FLAGS) > 0)
+        AS ROWS_WITH_QUALITY_FLAGS,
+
+    COUNT_IF(TRUCK_ID IS NULL)
+        AS NULL_TRUCK_IDS,
+
+    COUNT_IF(MONTH IS NULL)
+        AS NULL_MONTHS,
+
+    COUNT_IF(
+        ARRAY_SIZE(DATA_QUALITY_FLAGS) = 0
+    ) AS ROWS_WITH_NO_QUALITY_FLAGS
+
+FROM DB_C1_G3.ALL_SGL_FILES.TRUCK_UTILIZATION_METRICS_CLEANED;
+
+
+-- Breakdown of each data quality flag
+SELECT
+    f.VALUE::STRING AS DATA_QUALITY_FLAG,
+    COUNT(*) AS FLAGGED_ROWS
+FROM DB_C1_G3.ALL_SGL_FILES.TRUCK_UTILIZATION_METRICS_CLEANED,
+     LATERAL FLATTEN(INPUT => DATA_QUALITY_FLAGS) f
+GROUP BY 1
+ORDER BY FLAGGED_ROWS DESC;
+
+
+-- View records that are flagged (have problems but are still included in TRUCK_UTILIZATION_METRICS_CLEANED)
+SELECT *
+FROM DB_C1_G3.ALL_SGL_FILES.TRUCK_UTILIZATION_METRICS_CLEANED
+WHERE ARRAY_SIZE(DATA_QUALITY_FLAGS) > 0;
