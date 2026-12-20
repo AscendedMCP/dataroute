@@ -1,8 +1,8 @@
 -- ==============================================
--- DRIVERS CLEANING PIPELINE
+-- DRIVER CLEANING PIPELINE
 -- Output: DB_C1_G3.ALL_SGL_FILES.DRIVERS_CLEANED
 -- Original DRIVERS table is never modified.
--- DRIVERS_EXCLUDED stores records excluded from DRIVERS_CLEANED
+-- Records with missing keys and duplicate combinations are excluded.
 -- ==============================================
 
 
@@ -145,91 +145,6 @@ WHERE ID_RANK = 1
 
 
 
--- Create a separate table (DRIVERS_EXCLUDED) to store records excluded from DRIVERS_CLEANED
-
-CREATE OR REPLACE TABLE DB_C1_G3.ALL_SGL_FILES.DRIVERS_EXCLUDED AS
-
-WITH NORMALIZED AS (
-    SELECT
-        NULLIF(UPPER(TRIM(DRIVER_ID)), '') AS DRIVER_ID,
-        NULLIF(TRIM(FIRST_NAME), '') AS FIRST_NAME,
-        NULLIF(TRIM(LAST_NAME), '') AS LAST_NAME,
-        HIRE_DATE,
-        TERMINATION_DATE,
-        NULLIF(TRIM(LICENSE_NUMBER), '') AS LICENSE_NUMBER,
-        NULLIF(UPPER(TRIM(LICENSE_STATE)), '') AS LICENSE_STATE,
-        DATE_OF_BIRTH,
-        NULLIF(TRIM(HOME_TERMINAL), '') AS HOME_TERMINAL,
-
-        CASE UPPER(TRIM(EMPLOYMENT_STATUS))
-            WHEN 'ACTIVE' THEN 'Active'
-            WHEN 'TERMINATED' THEN 'Terminated'
-            ELSE NULLIF(TRIM(EMPLOYMENT_STATUS), '')
-        END AS EMPLOYMENT_STATUS,
-
-        NULLIF(UPPER(TRIM(CDL_CLASS)), '') AS CDL_CLASS,
-        YEARS_EXPERIENCE,
-
-        EMPLOYMENT_STATUS AS SRC_EMPLOYMENT_STATUS
-
-    FROM DB_C1_G3.ALL_SGL_FILES.DRIVERS
-),
-
-RANKED AS (
-    SELECT
-        n.*,
-
-        COUNT(*) OVER (
-            PARTITION BY DRIVER_ID
-        ) AS DRIVER_ID_COUNT,
-
-        ROW_NUMBER() OVER (
-            PARTITION BY DRIVER_ID
-            ORDER BY
-                IFF(FIRST_NAME IS NOT NULL, 1, 0) +
-                IFF(LAST_NAME IS NOT NULL, 1, 0) +
-                IFF(HIRE_DATE IS NOT NULL, 1, 0) +
-                IFF(LICENSE_NUMBER IS NOT NULL, 1, 0) +
-                IFF(DATE_OF_BIRTH IS NOT NULL, 1, 0) +
-                IFF(EMPLOYMENT_STATUS IS NOT NULL, 1, 0) +
-                IFF(YEARS_EXPERIENCE IS NOT NULL, 1, 0)
-                DESC,
-
-                HASH(
-                    DRIVER_ID,
-                    FIRST_NAME,
-                    LAST_NAME,
-                    HIRE_DATE,
-                    TERMINATION_DATE,
-                    LICENSE_NUMBER,
-                    LICENSE_STATE,
-                    DATE_OF_BIRTH,
-                    HOME_TERMINAL,
-                    EMPLOYMENT_STATUS,
-                    CDL_CLASS,
-                    YEARS_EXPERIENCE
-                )
-        ) AS ID_RANK
-
-    FROM NORMALIZED n
-)
-
-SELECT
-    *,
-    CASE
-        WHEN DRIVER_ID IS NULL
-            THEN 'MISSING_DRIVER_ID'
-        WHEN ID_RANK > 1
-            THEN 'DUPLICATE_DRIVER_ID'
-    END AS EXCLUSION_REASON
-
-FROM RANKED
-
-WHERE DRIVER_ID IS NULL
-   OR ID_RANK > 1;
-
-
-
 -- Check the cleaning results
 
 SELECT
@@ -255,13 +170,3 @@ FROM DB_C1_G3.ALL_SGL_FILES.DRIVERS_CLEANED;
 SELECT *
 FROM DB_C1_G3.ALL_SGL_FILES.DRIVERS_CLEANED
 WHERE ARRAY_SIZE(DATA_QUALITY_FLAGS) > 0;
-
-
--- Check excluded records
-SELECT *
-FROM DB_C1_G3.ALL_SGL_FILES.DRIVERS_EXCLUDED;
-
--- Count excluded records
-SELECT
-    COUNT(*) AS TOTAL_EXCLUDED_ROWS
-FROM DB_C1_G3.ALL_SGL_FILES.DRIVERS_EXCLUDED;
