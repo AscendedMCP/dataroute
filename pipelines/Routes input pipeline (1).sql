@@ -1,0 +1,236 @@
+-- ==============================================
+-- ROUTES CLEANING PIPELINE
+-- Output: DB_C1_G3.ALL_SGL_FILES.ROUTES_CLEANED
+-- Original ROUTES table is never modified.
+-- ROUTES_EXCLUDED stores records excluded from ROUTES_CLEANED
+-- ==============================================
+
+
+-- Remove the earlier dynamic version of ROUTES_CLEANED
+DROP DYNAMIC TABLE IF EXISTS DB_C1_G3.ALL_SGL_FILES.ROUTES_CLEANED;
+
+
+CREATE OR REPLACE TABLE DB_C1_G3.ALL_SGL_FILES.ROUTES_CLEANED AS
+
+WITH NORMALIZED AS (
+    SELECT
+        NULLIF(UPPER(TRIM(ROUTE_ID)), '') AS ROUTE_ID,
+        NULLIF(INITCAP(TRIM(ORIGIN_CITY)), '') AS ORIGIN_CITY,
+        NULLIF(UPPER(TRIM(ORIGIN_STATE)), '') AS ORIGIN_STATE,
+        NULLIF(INITCAP(TRIM(DESTINATION_CITY)), '') AS DESTINATION_CITY,
+        NULLIF(UPPER(TRIM(DESTINATION_STATE)), '') AS DESTINATION_STATE,
+        TYPICAL_DISTANCE_MILES,
+        BASE_RATE_PER_MILE,
+        FUEL_SURCHARGE_RATE,
+        TYPICAL_TRANSIT_DAYS
+
+    FROM DB_C1_G3.ALL_SGL_FILES.ROUTES
+),
+
+RANKED AS (
+    SELECT
+        n.*,
+
+        COUNT(*) OVER (
+            PARTITION BY ROUTE_ID
+        ) AS ROUTE_ID_COUNT,
+
+        ROW_NUMBER() OVER (
+            PARTITION BY ROUTE_ID
+            ORDER BY
+                IFF(ORIGIN_CITY IS NOT NULL, 1, 0) +
+                IFF(ORIGIN_STATE IS NOT NULL, 1, 0) +
+                IFF(DESTINATION_CITY IS NOT NULL, 1, 0) +
+                IFF(DESTINATION_STATE IS NOT NULL, 1, 0) +
+                IFF(TYPICAL_DISTANCE_MILES IS NOT NULL, 1, 0) +
+                IFF(BASE_RATE_PER_MILE IS NOT NULL, 1, 0) +
+                IFF(FUEL_SURCHARGE_RATE IS NOT NULL, 1, 0) +
+                IFF(TYPICAL_TRANSIT_DAYS IS NOT NULL, 1, 0)
+                DESC,
+
+                HASH(
+                    ROUTE_ID,
+                    ORIGIN_CITY,
+                    ORIGIN_STATE,
+                    DESTINATION_CITY,
+                    DESTINATION_STATE,
+                    TYPICAL_DISTANCE_MILES,
+                    BASE_RATE_PER_MILE,
+                    FUEL_SURCHARGE_RATE,
+                    TYPICAL_TRANSIT_DAYS
+                )
+        ) AS ID_RANK
+
+    FROM NORMALIZED n
+)
+
+SELECT
+    ROUTE_ID,
+    ORIGIN_CITY,
+    ORIGIN_STATE,
+    DESTINATION_CITY,
+    DESTINATION_STATE,
+    TYPICAL_DISTANCE_MILES,
+    BASE_RATE_PER_MILE,
+    FUEL_SURCHARGE_RATE,
+    TYPICAL_TRANSIT_DAYS,
+
+    ARRAY_CONSTRUCT_COMPACT(
+
+        IFF(ORIGIN_CITY IS NULL,
+            'MISSING_ORIGIN_CITY', NULL),
+
+        IFF(ORIGIN_STATE IS NULL,
+            'MISSING_ORIGIN_STATE', NULL),
+
+        IFF(DESTINATION_CITY IS NULL,
+            'MISSING_DESTINATION_CITY', NULL),
+
+        IFF(DESTINATION_STATE IS NULL,
+            'MISSING_DESTINATION_STATE', NULL),
+
+        IFF(LENGTH(ORIGIN_STATE) <> 2
+            OR LENGTH(DESTINATION_STATE) <> 2,
+            'INVALID_STATE_CODE', NULL),
+
+        IFF(ORIGIN_CITY = DESTINATION_CITY,
+            'SAME_ORIGIN_AND_DESTINATION', NULL),
+
+        IFF(TYPICAL_DISTANCE_MILES IS NULL,
+            'MISSING_DISTANCE', NULL),
+
+        IFF(TYPICAL_DISTANCE_MILES <= 0,
+            'INVALID_DISTANCE', NULL),
+
+        IFF(BASE_RATE_PER_MILE IS NULL,
+            'MISSING_BASE_RATE', NULL),
+
+        IFF(BASE_RATE_PER_MILE <= 0,
+            'INVALID_BASE_RATE', NULL),
+
+        IFF(FUEL_SURCHARGE_RATE < 0,
+            'NEGATIVE_FUEL_SURCHARGE', NULL),
+
+        IFF(TYPICAL_TRANSIT_DAYS IS NULL,
+            'MISSING_TRANSIT_DAYS', NULL),
+
+        IFF(TYPICAL_TRANSIT_DAYS <= 0,
+            'INVALID_TRANSIT_DAYS', NULL),
+
+        IFF(ROUTE_ID_COUNT > 1,
+            'DUPLICATE_ROUTE_ID', NULL)
+
+    ) AS DATA_QUALITY_FLAGS
+
+FROM RANKED
+
+WHERE ID_RANK = 1
+  AND ROUTE_ID IS NOT NULL;
+
+
+
+-- Create a separate table (ROUTES_EXCLUDED) to store records excluded from ROUTES_CLEANED
+
+CREATE OR REPLACE TABLE DB_C1_G3.ALL_SGL_FILES.ROUTES_EXCLUDED AS
+
+WITH NORMALIZED AS (
+    SELECT
+        NULLIF(UPPER(TRIM(ROUTE_ID)), '') AS ROUTE_ID,
+        NULLIF(INITCAP(TRIM(ORIGIN_CITY)), '') AS ORIGIN_CITY,
+        NULLIF(UPPER(TRIM(ORIGIN_STATE)), '') AS ORIGIN_STATE,
+        NULLIF(INITCAP(TRIM(DESTINATION_CITY)), '') AS DESTINATION_CITY,
+        NULLIF(UPPER(TRIM(DESTINATION_STATE)), '') AS DESTINATION_STATE,
+        TYPICAL_DISTANCE_MILES,
+        BASE_RATE_PER_MILE,
+        FUEL_SURCHARGE_RATE,
+        TYPICAL_TRANSIT_DAYS
+
+    FROM DB_C1_G3.ALL_SGL_FILES.ROUTES
+),
+
+RANKED AS (
+    SELECT
+        n.*,
+
+        COUNT(*) OVER (
+            PARTITION BY ROUTE_ID
+        ) AS ROUTE_ID_COUNT,
+
+        ROW_NUMBER() OVER (
+            PARTITION BY ROUTE_ID
+            ORDER BY
+                IFF(ORIGIN_CITY IS NOT NULL, 1, 0) +
+                IFF(ORIGIN_STATE IS NOT NULL, 1, 0) +
+                IFF(DESTINATION_CITY IS NOT NULL, 1, 0) +
+                IFF(DESTINATION_STATE IS NOT NULL, 1, 0) +
+                IFF(TYPICAL_DISTANCE_MILES IS NOT NULL, 1, 0) +
+                IFF(BASE_RATE_PER_MILE IS NOT NULL, 1, 0) +
+                IFF(FUEL_SURCHARGE_RATE IS NOT NULL, 1, 0) +
+                IFF(TYPICAL_TRANSIT_DAYS IS NOT NULL, 1, 0)
+                DESC,
+
+                HASH(
+                    ROUTE_ID,
+                    ORIGIN_CITY,
+                    ORIGIN_STATE,
+                    DESTINATION_CITY,
+                    DESTINATION_STATE,
+                    TYPICAL_DISTANCE_MILES,
+                    BASE_RATE_PER_MILE,
+                    FUEL_SURCHARGE_RATE,
+                    TYPICAL_TRANSIT_DAYS
+                )
+        ) AS ID_RANK
+
+    FROM NORMALIZED n
+)
+
+SELECT
+    *,
+    CASE
+        WHEN ROUTE_ID IS NULL
+            THEN 'MISSING_ROUTE_ID'
+        WHEN ID_RANK > 1
+            THEN 'DUPLICATE_ROUTE_ID'
+    END AS EXCLUSION_REASON
+
+FROM RANKED
+
+WHERE ROUTE_ID IS NULL
+   OR ID_RANK > 1;
+
+
+
+-- Check the cleaning results
+
+SELECT
+    COUNT(*) AS CLEANED_ROWS,
+
+    COUNT_IF(ARRAY_SIZE(DATA_QUALITY_FLAGS) > 0)
+        AS ROWS_WITH_QUALITY_FLAGS,
+
+    COUNT_IF(ROUTE_ID IS NULL)
+        AS NULL_ROUTE_IDS,
+
+    COUNT_IF(
+        ARRAY_SIZE(DATA_QUALITY_FLAGS) = 0
+    ) AS ROWS_WITH_NO_QUALITY_FLAGS
+
+FROM DB_C1_G3.ALL_SGL_FILES.ROUTES_CLEANED;
+
+
+-- View records that are flagged (have problems but are still included in ROUTES_CLEANED)
+SELECT *
+FROM DB_C1_G3.ALL_SGL_FILES.ROUTES_CLEANED
+WHERE ARRAY_SIZE(DATA_QUALITY_FLAGS) > 0;
+
+
+-- Check excluded records
+SELECT *
+FROM DB_C1_G3.ALL_SGL_FILES.ROUTES_EXCLUDED;
+
+
+-- Count excluded records
+SELECT
+    COUNT(*) AS TOTAL_EXCLUDED_ROWS
+FROM DB_C1_G3.ALL_SGL_FILES.ROUTES_EXCLUDED;
